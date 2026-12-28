@@ -115,3 +115,40 @@ dialog p{text-align:center;margin:9px 35px 2px;font-weight:600}#dialogClose{posi
   .rental-grid{grid-template-columns:1fr 1fr;gap:9px}.event-types{grid-template-columns:1fr 1fr}
   .gallery-card{flex-basis:calc((100% - 12px)/2)}.form-row{grid-template-columns:1fr}
 }
+
+
+/* Google customer reviews — self-contained, no external widget. */
+.reviews-section{margin:28px 0 20px;padding:24px 18px;border:1px solid var(--line);border-radius:16px;background:#fff;scroll-margin-top:100px}
+.reviews-section .section-title{margin:0 0 5px;text-align:center}
+.reviews-intro{margin:0 0 20px;text-align:center;color:#555;font-size:14px}
+.reviews-shell{min-width:0}
+.reviews-track{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:thin;padding:3px 2px 10px}
+.review-card{flex:0 0 calc((100% - 28px)/3);min-width:0;scroll-snap-align:start;border:1px solid #f1e6dc;border-radius:12px;background:#fffaf4;padding:18px;box-shadow:0 2px 7px #57240d0a;overflow-wrap:anywhere}
+.review-author{display:flex;align-items:center;gap:10px;min-width:0}
+.review-avatar{flex:0 0 38px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:#e6f1e9;color:var(--green);font-weight:800}
+.review-author h3{font-size:15px;margin:0 0 3px;color:var(--ink)}
+.review-source{font-size:12px;color:#666}
+.review-stars{color:#a96300;letter-spacing:2px;font-size:20px;margin:13px 0 7px}
+.review-card p{font-size:14px;line-height:1.6;margin:0;color:#333}
+.reviews-controls{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0 0;color:var(--green);font-size:13px}
+.reviews-controls[hidden]{display:none}
+.reviews-controls button{border:1px solid var(--green);background:#fff;color:var(--green);border-radius:50%;width:38px;height:38px;font-size:26px;line-height:1;cursor:pointer}
+.reviews-controls button.reviews-pause{width:auto;height:34px;border-radius:18px;padding:0 14px;font-size:12px;font-weight:600}
+.reviews-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:18px}
+.review-link{display:inline-flex;align-items:center;justify-content:center;padding:11px 19px;border-radius:26px;font-size:14px;font-weight:700;border:1px solid var(--green);text-align:center}
+.review-link-outline{color:var(--green);background:#fff}
+.review-link-primary{color:#fff;background:var(--green)}
+.review-link:hover,.reviews-controls button:hover{box-shadow:0 2px 8px #075b3b25}
+.reviews-track:focus-visible,.review-link:focus-visible,.reviews-controls button:focus-visible{outline:3px solid var(--orange);outline-offset:3px}
+@media(min-width:821px) and (max-width:1300px){.nav{gap:5px}.nav a{padding:0 4px;font-size:13px}.brand{flex:0 1 220px}.header-call{flex-shrink:0}}
+@media(max-width:820px){.review-card{flex-basis:calc((100% - 14px)/2)}.reviews-section{scroll-margin-top:12px}}
+@media(max-width:520px){.reviews-section{padding:20px 12px}.reviews-section .section-title{gap:8px}.reviews-section .section-title h2{font-size:25px}.review-card{flex-basis:100%}.review-link{width:100%}}
+@media(prefers-reduced-motion:reduce){.reviews-track{scroll-behavior:auto}}
+/* Make room for the extra Reviews navigation link on narrower desktops. */
+@media(min-width:821px) and (max-width:1050px){
+  .site-header{position:relative}.nav-wrap{height:76px}.brand{flex:0 1 220px}
+  .menu-button{display:block;margin-left:auto}.header-call{display:none}
+  .nav{display:none;position:absolute;left:3vw;right:3vw;top:75px;height:auto;background:#fff;flex-direction:column;align-items:stretch;padding:12px;box-shadow:0 14px 30px #0002;border-radius:10px}
+  .nav.open{display:flex}.nav a{padding:12px}
+  .reviews-section{scroll-margin-top:12px}
+}

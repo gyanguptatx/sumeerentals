@@ -102,7 +102,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Pacifico&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/styles.css?v=reviews-1">
 </head>
 <body>
   <header class="site-header">
@@ -117,6 +117,7 @@
         <a href="#events">Event Types</a>
         <a href="#gallery">Gallery</a>
         <a href="#service-areas">Service Areas</a>
+        <a href="#reviews">Reviews</a>
         <a href="#about">About</a>
         <a href="#quote">Contact</a>
       </nav>
@@ -227,6 +228,55 @@
         </div>
 
 
+        <section class="reviews-section" id="reviews" aria-labelledby="reviews-heading">
+          <div class="section-title"><span></span><h2 id="reviews-heading">What Our Customers Say</h2><span></span></div>
+          <p class="reviews-intro">Selected reviews from our Google Business Profile</p>
+          <div class="reviews-shell">
+            <div class="reviews-track" id="reviewsTrack" tabindex="0" aria-label="Customer reviews">
+            <article class="review-card">
+              <div class="review-author"><span class="review-avatar" aria-hidden="true">M</span><div><h3>Mariah Littauer</h3><span class="review-source">Google review</span></div></div>
+              <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
+              <p>Wonderful company to work with- arrived promptly and provided quality products for our dance. Would absolutely use them again.</p>
+            </article>
+            <article class="review-card">
+              <div class="review-author"><span class="review-avatar" aria-hidden="true">S</span><div><h3>shikha gulati</h3><span class="review-source">Google review</span></div></div>
+              <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
+              <p>They’re extremely reliable and on time. Rented some chairs and tables from them. Great service.</p>
+            </article>
+            <article class="review-card">
+              <div class="review-author"><span class="review-avatar" aria-hidden="true">N</span><div><h3>Natalie Woods</h3><span class="review-source">Google review</span></div></div>
+              <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
+              <p>Great and timely service</p>
+            </article>
+            <article class="review-card">
+              <div class="review-author"><span class="review-avatar" aria-hidden="true">P</span><div><h3>Priya N</h3><span class="review-source">Google review</span></div></div>
+              <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
+              <p>They are great for Chairs and Tables rentals .We have used then in past .Drop and pick up service provided ....which is very helpful when you have a event at home .</p>
+            </article>
+            <article class="review-card">
+              <div class="review-author"><span class="review-avatar" aria-hidden="true">M</span><div><h3>M A</h3><span class="review-source">Google review</span></div></div>
+              <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
+              <p>Great service overall. The appliances and other party supplies were good quality.</p>
+            </article>
+            <article class="review-card">
+              <div class="review-author"><span class="review-avatar" aria-hidden="true">A</span><div><h3>Angela Chen</h3><span class="review-source">Google review</span></div></div>
+              <div class="review-stars" aria-label="5 out of 5 stars">★★★★★</div>
+              <p>Super responsive! Easy communication and deliver on time. Highly recommended!</p>
+            </article>
+            </div>
+          </div>
+          <div class="reviews-controls" id="reviewsControls" hidden>
+            <button type="button" id="reviewsPrev" aria-label="Previous reviews">‹</button>
+            <span id="reviewsPosition" aria-live="off"></span>
+            <button type="button" id="reviewsNext" aria-label="Next reviews">›</button>
+            <button type="button" id="reviewsPause" class="reviews-pause" aria-pressed="false">Pause</button>
+          </div>
+          <div class="reviews-actions">
+            <a class="review-link review-link-outline" href="https://www.google.com/maps/search/?api=1&amp;query=SuMee%20Party%20Rentals%20Frisco%20TX%20469-666-7742" target="_blank" rel="noopener noreferrer">Read All Reviews on Google ↗</a>
+            <a class="review-link review-link-primary" href="https://g.page/r/Cd85MX6mXD2hEAE/review" target="_blank" rel="noopener noreferrer">Write a Review ↗</a>
+          </div>
+        </section>
+
         <section class="about faq-section" id="faq">
           <h2>Party Rental FAQs</h2>
           <h3>What areas does SuMee Rentals serve?</h3>
@@ -265,6 +315,6 @@
   </dialog>
 
   <script src="js/gallery-config.js"></script>
-  <script src="js/site.js"></script>
+  <script src="js/site.js?v=reviews-1"></script>
 </body>
 </html>
