@@ -52,7 +52,7 @@
         </section>
 
         <section class="page" id="availability">
-          <div class="page-head"><div><h1>Availability</h1><p>Check inventory for any rental window. Pickup includes the 2-hour return buffer.</p></div></div>
+          <div class="page-head"><div><h1>Availability</h1><p>Check inventory for any rental window (Dallas / Central time). Pickup includes the 2-hour return buffer.</p></div></div>
           <div class="panel"><div class="availability-form"><label>Needed From<input id="availabilityFrom" type="datetime-local"></label><label>Expected Pickup<input id="availabilityPickup" type="datetime-local"></label><button class="primary" id="checkAvailability">Check Availability</button></div><div class="table-wrap"><table><thead><tr><th>Item</th><th>Total</th><th>Reserved</th><th>Available</th></tr></thead><tbody id="availabilityBody"></tbody></table></div></div>
         </section>
 
@@ -119,6 +119,6 @@
   <dialog id="modal"><button class="modal-close" aria-label="Close">×</button><div id="modalContent"></div></dialog>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js?v=1"></script>
-  <script src="admin.js?v=36"></script>
+  <script src="admin.js?v=37-customer-availability"></script>
 </body>
 </html>

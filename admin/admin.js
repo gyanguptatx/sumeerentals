@@ -15,7 +15,7 @@ const modal=$('#modal'), mc=$('#modalContent');
 function toast(msg,error=false){const el=$('#appMessage');el.textContent=msg;el.hidden=false;el.style.background=error?'#fdeaea':'#fff4d6';clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,5000)}
 function showModal(title,html,wide=false){modal.classList.toggle('modal-wide',!!wide);mc.innerHTML=`<h2>${esc(title)}</h2>${html}`;modal.showModal()}
 $('.modal-close').onclick=()=>modal.close();
-function go(page){$$('.page').forEach(x=>x.classList.remove('active'));$$('.navtab').forEach(x=>x.classList.toggle('active',x.dataset.page===page));$('#'+page)?.classList.add('active');window.scrollTo({top:0,behavior:'smooth'});({dashboard:loadDashboard,customers:loadCustomers,items:loadItems,receivable:loadReceivables,partners:loadPartners,accounting:loadAccounting,neworder:prepareNewOrder}[page]||(()=>{}))()}
+function go(page,customerId){if(state.savingNewOrder)return;$$('.page').forEach(x=>x.classList.remove('active'));$$('.navtab').forEach(x=>x.classList.toggle('active',x.dataset.page===page));$('#'+page)?.classList.add('active');window.scrollTo({top:0,behavior:'smooth'});({dashboard:loadDashboard,customers:loadCustomers,items:loadItems,receivable:loadReceivables,partners:loadPartners,accounting:loadAccounting,availability:prepareAvailability,neworder:()=>prepareNewOrder(customerId)}[page]||(()=>{}))()}
 $$('.navtab').forEach(b=>b.onclick=()=>go(b.dataset.page));document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)go(b.dataset.go)});
 
 async function requireAdmin(){
@@ -40,7 +40,52 @@ async function boot(){const ok=await requireAdmin();$('#loginScreen').hidden=ok;
 $('#loginForm').onsubmit=async e=>{e.preventDefault();$('#loginMessage').textContent='Signing in…';const {error}=await db.auth.signInWithPassword({email:$('#loginEmail').value.trim(),password:$('#loginPassword').value});if(error){$('#loginMessage').textContent=error.message;return}if(!await requireAdmin()){$('#loginMessage').textContent='This account is not authorized as a SuMee admin.';return}$('#loginScreen').hidden=true;$('#adminApp').hidden=false;$('#loginMessage').textContent='';setDefaults();await Promise.all([loadItems(),loadCustomers(),loadCategories(),loadDashboard()])};
 $('#signOut').onclick=async()=>{await db.auth.signOut();location.reload()};
 
-function setDefaults(){const now=new Date(),event=new Date(now);event.setDate(event.getDate()+7);event.setHours(17,0,0,0);const delivery=new Date(event);delivery.setHours(13);const pickup=new Date(event);pickup.setDate(pickup.getDate()+1);pickup.setHours(10);$('#orderEvent').value=localInput(event);$('#orderDelivery').value=localInput(delivery);$('#orderPickup').value=localInput(pickup);$('#availabilityFrom').value=localInput(delivery);$('#availabilityPickup').value=localInput(pickup);const y=new Date(now.getFullYear(),0,1);$('#accountingFrom').value=dateInput(y);$('#accountingTo').value=dateInput(now);updateRelease()}
+function setDefaults(){const now=new Date(),event=new Date(now);event.setDate(event.getDate()+7);event.setHours(17,0,0,0);const delivery=new Date(event);delivery.setHours(13);const pickup=new Date(event);pickup.setDate(pickup.getDate()+1);pickup.setHours(10);$('#orderEvent').value=localInput(event);$('#orderDelivery').value=localInput(delivery);$('#orderPickup').value=localInput(pickup);const y=new Date(now.getFullYear(),0,1);$('#accountingFrom').value=dateInput(y);$('#accountingTo').value=dateInput(now);updateRelease()}
+// Availability is expressed in Dallas time, even on a device in another time zone.
+const availabilityZone='America/Chicago';
+const availabilityClock=new Intl.DateTimeFormat('en-CA',{timeZone:availabilityZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function availabilityWallTime(date){
+ const parts=Object.fromEntries(availabilityClock.formatToParts(date).map(p=>[p.type,p.value]));
+ return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+function availabilityInstant(value){
+ if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value||''))return null;
+ const wall=new Date(value+':00Z');
+ if(!Number.isFinite(wall.getTime())||wall.toISOString().slice(0,16)!==value)return null;
+ // Dallas uses UTC-5 or UTC-6. Match the actual displayed wall time;
+ // during fall-back, choose the earlier occurrence of an ambiguous hour.
+ for(const offset of [5,6]){
+  const candidate=new Date(wall.getTime()+offset*3600000);
+  if(availabilityWallTime(candidate)===value)return candidate;
+ }
+ return null;
+}
+function availabilityDefaults(now=new Date()){
+ // UTC and Dallas full-hour boundaries coincide, including DST transitions.
+ let next=new Date((Math.floor(now.getTime()/3600000)+1)*3600000);
+ let from=availabilityWallTime(next);
+ // Avoid a fall-back default that would resolve to an already-past 1 AM.
+ while(availabilityInstant(from)<=now){next=new Date(next.getTime()+3600000);from=availabilityWallTime(next)}
+ const pickupWall=new Date(from+':00Z');
+ pickupWall.setUTCDate(pickupWall.getUTCDate()+1);
+ let pickup=pickupWall.toISOString().slice(0,16);
+ // On spring-forward day, 2 AM may not exist; advance to the next valid hour.
+ while(!availabilityInstant(pickup)){pickupWall.setUTCHours(pickupWall.getUTCHours()+1);pickup=pickupWall.toISOString().slice(0,16)}
+ return {from,pickup};
+}
+let availabilityRequest=0;
+function prepareAvailability(){
+ const {from,pickup}=availabilityDefaults();
+ $('#availabilityFrom').value=from;
+ $('#availabilityPickup').value=pickup;
+ clearAvailabilityResults();
+}
+function clearAvailabilityResults(){
+ availabilityRequest++;
+ $('#availabilityBody').innerHTML='';
+ $('#checkAvailability').disabled=false;
+}
+['#availabilityFrom','#availabilityPickup'].forEach(id=>$(id).addEventListener('input',clearAvailabilityResults));
 function updateRelease(){if(!$('#orderPickup').value)return;const d=new Date($('#orderPickup').value);d.setHours(d.getHours()+2);$('#releaseTime').textContent=fmt(d)}
 $('#orderPickup').addEventListener('change',updateRelease);
 
@@ -116,10 +161,16 @@ function renderDispatch(sel,rows,dateField,type){
  $(sel).innerHTML=rows.length?`<div class="dispatch-list">${rows.map(x=>`<div class="dispatch-row"><div class="dispatch-info"><div><button class="text-btn order-open" data-id="${x.order_id}"><strong>${esc(x.order_number)}</strong></button></div><div><strong>Customer:</strong> ${esc(x.customer_name)}</div><div><strong>Phone:</strong> ${dashboardPhoneLink(x.phone)}</div><div><strong>${type==='delivery'?'Delivery Date / Time':'Pickup Date / Time'}:</strong> ${fmtDashboard(x[dateField])}</div>${type==='delivery'?`<div><strong>Event Date:</strong> ${fmtDashboard(x.event_date_time)}</div>`:''}<div><strong>Address:</strong> ${dashboardMapLink(x)}</div>${dashboardItemsHTML(x)}${String(x.notes||'').trim()?`<div class="dispatch-notes"><strong>Notes:</strong> ${esc(x.notes)}</div>`:''}</div><button class="fulfill primary v36-fulfill-btn" data-id="${esc(x.order_id)}" data-type="${type}" type="button">${type==='delivery'?'Mark Delivered':'Mark Picked Up'}</button></div>`).join('')}</div>`:`<div class="empty-state">Nothing scheduled.</div>`
 }
 
-async function loadCustomers(){const [{data,error},{data:orders,error:oe}]=await Promise.all([db.from('vw_customer_lifetime_value').select('*').order('customer_name'),db.from('vw_order_financials').select('customer_id,amount_pending,order_status')]);if(error||oe)return toast((error||oe).message,true);const due=new Map();(orders||[]).filter(o=>o.order_status!=='Cancelled').forEach(o=>due.set(String(o.customer_id),(due.get(String(o.customer_id))||0)+Number(o.amount_pending||0)));state.customers=(data||[]).map(c=>({...c,amount_due:due.get(String(c.customer_id))||0}));renderCustomers();fillCustomerSelect()}
+async function loadCustomers(){const [{data,error},{data:orders,error:oe}]=await Promise.all([db.from('vw_customer_lifetime_value').select('*').order('customer_name'),db.from('vw_order_financials').select('customer_id,amount_pending,order_status')]);if(error||oe){toast((error||oe).message,true);return false}const due=new Map();(orders||[]).filter(o=>o.order_status!=='Cancelled').forEach(o=>due.set(String(o.customer_id),(due.get(String(o.customer_id))||0)+Number(o.amount_pending||0)));state.customers=(data||[]).map(c=>({...c,amount_due:due.get(String(c.customer_id))||0}));renderCustomers();fillCustomerSelect();return true}
 function renderCustomers(){const q=$('#customerSearch').value.toLowerCase();const rows=state.customers.filter(c=>`${c.customer_name} ${c.phone} ${c.email} ${c.city}`.toLowerCase().includes(q));$('#customerTable tbody').innerHTML=rows.length?rows.map(c=>`<tr><td>${esc(c.customer_name)}</td><td>${esc(c.phone)}</td><td><strong>${money(c.lifetime_value)}</strong></td><td><strong class="${Number(c.amount_due)>0?'danger':''}">${money(c.amount_due)}</strong></td><td class="customer-actions"><button class="text-btn customer-edit" data-id="${c.customer_id}">View/Edit Customer</button><button class="text-btn customer-new-order" data-id="${c.customer_id}">New Order</button><button class="text-btn customer-orders" data-id="${c.customer_id}">View/Edit Orders</button><button class="text-btn customer-payments" data-id="${c.customer_id}">Add/Edit Payments</button></td></tr>`).join(''):`<tr><td colspan="5" class="empty-state">No customers found.</td></tr>`;applyLabels()}
 $('#customerSearch').oninput=renderCustomers;
-function fillCustomerSelect(selected){$('#orderCustomer').innerHTML=state.customers.map(c=>`<option value="${c.customer_id}" ${String(c.customer_id)===String(selected)?'selected':''}>${esc(c.customer_name)} — ${esc(c.phone)}</option>`).join('')}
+function fillCustomerSelect(selected=$('#orderCustomer').value){
+ const select=$('#orderCustomer');
+ const id=selected==null?'':String(selected);
+ select.innerHTML='<option value="">-- Select Customer --</option>'+state.customers.map(c=>`<option value="${esc(c.customer_id)}">${esc(c.customer_name)} — ${esc(c.phone)}</option>`).join('');
+ select.value=state.customers.some(c=>String(c.customer_id)===id)?id:'';
+ return select.value===id;
+}
 $('#addCustomer').onclick=()=>customerEditor();
 function customerEditor(c={}){showModal(c.customer_id?'Edit Customer':'Add Customer',`<form id="customerForm" class="modal-grid"><label>Name<input name="customer_name" required value="${esc(c.customer_name)}"></label><label>Phone<input name="phone" required value="${esc(c.phone)}"></label><label>Email<input name="email" type="email" value="${esc(c.email)}"></label><label>City<input name="city" value="${esc(c.city)}"></label><label class="wide">Address<input name="address" value="${esc(c.address)}"></label><label>State<input name="state" value="${esc(c.state||'TX')}"></label><label>ZIP<input name="zip_code" value="${esc(c.zip_code)}"></label><div class="modal-actions wide"><button class="primary" type="submit">Save Customer</button></div></form>`);$('#customerForm').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));const q=c.customer_id?db.from('customers').update(v).eq('customer_id',c.customer_id):db.from('customers').insert(v);const {error}=await q;if(error)return toast(error.message,true);modal.close();toast('Customer saved.');await loadCustomers()}}
 
@@ -130,7 +181,20 @@ $('#newItem').onclick=()=>itemEditor();
 function itemEditor(i={}){showModal(i.item_id?'Edit Item':'Add Item',`<form id="itemForm" class="modal-grid"><label>Item Name<input name="item_name" required value="${esc(i.item_name)}"></label><label>Total Qty<input name="qty_on_hand" type="number" min="0" required value="${i.qty_on_hand??0}"></label><label class="wide">Description<input name="description" value="${esc(i.description)}"></label><label>Unit Price<input name="unit_price" type="number" min="0" step=".01" required value="${i.unit_price??0}"></label><label>Active<select name="active"><option value="true" ${i.active!==false?'selected':''}>Yes</option><option value="false" ${i.active===false?'selected':''}>No</option></select></label><div class="modal-actions wide"><button class="primary" type="submit">Save Item</button></div></form>`);$('#itemForm').onsubmit=async e=>{e.preventDefault();const v=Object.fromEntries(new FormData(e.target));v.qty_on_hand=+v.qty_on_hand;v.unit_price=+v.unit_price;v.active=v.active==='true';const q=i.item_id?db.from('items').update(v).eq('item_id',i.item_id):db.from('items').insert(v);const {error}=await q;if(error)return toast(error.message,true);modal.close();toast('Item saved.');await loadItems()}}
 
 async function checkAvailability(from,pickup,exclude=null){if(!from||!pickup)return [];const args={p_delivery_date_time:new Date(from).toISOString(),p_pickup_date_time:new Date(pickup).toISOString(),p_exclude_order_id:exclude};const {data,error}=await db.rpc('check_inventory_availability',args);if(error){toast(error.message,true);return []}return data||[]}
-$('#checkAvailability').onclick=async()=>{const rows=await checkAvailability($('#availabilityFrom').value,$('#availabilityPickup').value);$('#availabilityBody').innerHTML=rows.map(i=>`<tr><td>${esc(i.item_name)}</td><td>${i.qty_on_hand}</td><td>${i.qty_reserved}</td><td><strong>${i.qty_available}</strong></td></tr>`).join('')||`<tr><td colspan="4" class="empty-state">No active items.</td></tr>`;applyLabels()};
+$('#checkAvailability').onclick=async()=>{
+ const from=availabilityInstant($('#availabilityFrom').value),pickup=availabilityInstant($('#availabilityPickup').value);
+ if(!from||!pickup)return toast('Enter valid Dallas date/times. During the spring DST change, 2 AM does not exist.',true);
+ if(pickup<=from)return toast('Expected pickup must be after Needed From.',true);
+ const request=++availabilityRequest;
+ $('#checkAvailability').disabled=true;
+ try{
+  const rows=await checkAvailability(from.toISOString(),pickup.toISOString());
+  if(request!==availabilityRequest)return;
+  $('#availabilityBody').innerHTML=rows.map(i=>`<tr><td>${esc(i.item_name)}</td><td>${i.qty_on_hand}</td><td>${i.qty_reserved}</td><td><strong>${i.qty_available}</strong></td></tr>`).join('')||'<tr><td colspan="4" class="empty-state">No active items.</td></tr>';
+  applyLabels();
+ }catch(e){if(request===availabilityRequest)toast(e.message||'Availability check failed.',true)}
+ finally{if(request===availabilityRequest)$('#checkAvailability').disabled=false}
+};
 
 function linesFor(edit=false){return edit?state.editOrderLines:state.newOrderLines}
 function lineRoot(edit=false){return edit?$('#editItems'):$('#orderItems')}
@@ -152,12 +216,95 @@ function requestedItems(edit=false){return new Map(linesFor(edit).filter(x=>x.it
 async function runOrderAvailability(edit=false,orderId=null,silent=false){const event=edit?$('#editEvent').value:$('#orderEvent').value,from=edit?$('#editDelivery').value:$('#orderDelivery').value,pickup=edit?$('#editPickup').value:$('#orderPickup').value;if(!validOrderDates(event,from,pickup))return false;const lines=linesFor(edit);if(!lines.length){toast('Add at least one rental item.',true);return false}if(lines.some(x=>!x.itemId)){toast('Select an item for every rental row before checking availability.',true);return false}const req=requestedItems(edit);if(req.size!==lines.length){toast('Each rental item can appear only once on an order.',true);return false}const availability=await checkAvailability(from,pickup,edit?orderId:null);const byId=new Map(availability.map(x=>[String(x.item_id),x]));const results=[];let ok=true;for(const [id,qty] of req){const item=state.items.find(x=>String(x.item_id)===id),a=byId.get(id),available=Number(a?.qty_available??0),pass=qty<=available;ok=ok&&pass;results.push({name:item?.item_name||'Item',qty,available,pass})}const status=edit?$('#editAvailabilityStatus'):$('#orderAvailabilityStatus'),box=edit?$('#editAvailabilityResult'):$('#orderAvailabilityResult');status.textContent=ok?'Availability passed':'Availability failed';status.className=`availability-status ${ok?'passed':'failed'}`;box.hidden=false;box.innerHTML=`<strong>${ok?'All requested items are available.':'Inventory conflict found.'}</strong><div class="availability-lines">${results.map(x=>`<div class="${x.pass?'ok':'bad'}">${esc(x.name)} — Requested: ${x.qty} / Available: ${x.available} ${x.pass?'✓':'✗'}</div>`).join('')}</div>`;if(edit)state.editAvailabilityValid=ok;else state.newAvailabilityValid=ok;if(!silent)toast(ok?'Availability check passed.':'One or more requested quantities are not available.',!ok);return ok}
 $$('#setup,#deliveryFee,#discount').forEach(x=>x.oninput=calcNewOrder);$('#addItem').onclick=()=>addNewOrderRow();$('#checkOrderAvailability').onclick=()=>runOrderAvailability(false);
 $('#orderDelivery').onchange=()=>{invalidateAvailability(false);updateRelease()};$('#orderPickup').addEventListener('change',()=>invalidateAvailability(false));$('#orderEvent').onchange=()=>invalidateAvailability(false);
-function prefillCustomer(id){const c=state.customers.find(x=>String(x.customer_id)===String(id));if(c){$('#orderAddress').value=c.address||'';$('#orderCity').value=c.city||''}}
+function prefillCustomer(id){
+ const c=state.customers.find(x=>String(x.customer_id)===String(id));
+ $('#orderAddress').value=c?.address||'';
+ $('#orderCity').value=c?.city||'';
+}
 $('#orderCustomer').onchange=e=>prefillCustomer(e.target.value);
-async function prepareNewOrder(customerId){await loadItems();if(!state.customers.length)await loadCustomers();fillCustomerSelect(customerId);if(customerId)prefillCustomer(customerId);if(!state.newOrderLines.length)addNewOrderRow();else renderOrderLines(false);invalidateAvailability(false)}
-async function saveNewOrder(status){const rows=state.newOrderLines;if(!rows.length)return toast('Add at least one rental item.',true);if(rows.some(r=>!r.itemId))return toast('Select an item for every rental row.',true);if(requestedItems(false).size!==rows.length)return toast('Each item can appear only once on an order.',true);if(!validOrderDates($('#orderEvent').value,$('#orderDelivery').value,$('#orderPickup').value))return;if(status==='Confirmed'){if(!state.newAvailabilityValid)return toast('Check availability before confirming the order.',true);if(!await runOrderAvailability(false,null,true))return}const payload={customer_id:+$('#orderCustomer').value,event_date_time:new Date($('#orderEvent').value).toISOString(),event_address:$('#orderAddress').value.trim(),event_city:$('#orderCity').value.trim(),delivery_request_date_time:new Date($('#orderDelivery').value).toISOString(),pickup_request_date_time:new Date($('#orderPickup').value).toISOString(),setup_fee:+$('#setup').value||0,delivery_fee:+$('#deliveryFee').value||0,discount_amount:+$('#discount').value||0,order_status:status,notes:$('#orderNotes').value.trim()};const {data:o,error}=await db.from('orders').insert(payload).select('order_id,order_number').single();if(error)return toast(error.message,true);const lines=rows.map(r=>({order_id:o.order_id,item_id:+r.itemId,quantity:+r.qty,unit_price:+r.unitPrice}));const {error:le}=await db.from('order_items').insert(lines);if(le){await db.from('orders').delete().eq('order_id',o.order_id);return toast(le.message,true)}toast(`${o.order_number} saved as ${status}.`);resetOrderForm();await Promise.all([loadDashboard(),loadReceivables(),loadCustomers()]);go('dashboard')}
+let orderPreparation=0;
+function orderButtonsDisabled(){
+ const disabled=!!(state.preparingNewOrder||state.savingNewOrder);
+ $('#orderCustomer').disabled=disabled;
+ $('#saveDraft').disabled=disabled;
+ $('#confirmOrder').disabled=disabled;
+}
+async function prepareNewOrder(customerId){
+ const request=++orderPreparation;
+ const target=customerId==null?$('#orderCustomer').value:String(customerId);
+ state.preparingNewOrder=true;
+ orderButtonsDisabled();
+ try{
+  // Refresh even if the cache is nonempty: a customer may have just been created.
+  const [,loaded]=await Promise.all([loadItems(),loadCustomers()]);
+  if(request!==orderPreparation)return;
+  if(!loaded){fillCustomerSelect('');toast('Customer list could not be refreshed. Open New Order again and retry.',true);return}
+  if(target&&!state.customers.some(c=>String(c.customer_id)===target)){
+   // The financial view may not yet include a newly created customer. Verify
+   // their exact ID directly in the customers table, never choose another.
+   const {data,error}=await db.from('customers').select('*').eq('customer_id',target).maybeSingle();
+   if(request!==orderPreparation)return;
+   if(error||!data){fillCustomerSelect('');toast('The requested customer could not be loaded. Select the correct customer before saving.',true);return}
+   state.customers.push(data);
+  }
+  fillCustomerSelect(target);
+  if(customerId!=null)prefillCustomer(target);
+  if(!state.newOrderLines.length)addNewOrderRow();else renderOrderLines(false);
+  invalidateAvailability(false);
+ }catch(e){
+  if(request===orderPreparation){fillCustomerSelect('');toast(e.message||'Could not prepare the order.',true)}
+ }finally{
+  if(request===orderPreparation){state.preparingNewOrder=false;orderButtonsDisabled()}
+ }
+}
+async function saveNewOrder(status){
+ if(state.preparingNewOrder||state.savingNewOrder)return;
+ const selectedId=$('#orderCustomer').value;
+ if(!selectedId||!state.customers.some(c=>String(c.customer_id)===selectedId))return toast('Select the correct customer before saving the order.',true);
+ const rows=state.newOrderLines.map(r=>({...r}));
+ if(!rows.length)return toast('Add at least one rental item.',true);
+ if(rows.some(r=>!r.itemId))return toast('Select an item for every rental row.',true);
+ if(requestedItems(false).size!==rows.length)return toast('Each item can appear only once on an order.',true);
+ if(!validOrderDates($('#orderEvent').value,$('#orderDelivery').value,$('#orderPickup').value))return;
+ if(status==='Confirmed'&&!state.newAvailabilityValid)return toast('Check availability before confirming the order.',true);
+ // Capture a single immutable customer ID and form snapshot for this save.
+ const payload={customer_id:+selectedId,event_date_time:new Date($('#orderEvent').value).toISOString(),event_address:$('#orderAddress').value.trim(),event_city:$('#orderCity').value.trim(),delivery_request_date_time:new Date($('#orderDelivery').value).toISOString(),pickup_request_date_time:new Date($('#orderPickup').value).toISOString(),setup_fee:+$('#setup').value||0,delivery_fee:+$('#deliveryFee').value||0,discount_amount:+$('#discount').value||0,order_status:status,notes:$('#orderNotes').value.trim()};
+ state.savingNewOrder=true;
+ orderButtonsDisabled();
+ const form=$('#orderForm');
+ form.inert=true;
+ let saved=false;
+ try{
+  // Verify the selected customer against the live table before asking for approval.
+  const {data:customer,error:customerError}=await db.from('customers').select('customer_id,customer_name,phone').eq('customer_id',selectedId).maybeSingle();
+  if(customerError||!customer||String(customer.customer_id)!==selectedId)return toast('Could not verify the selected customer. No order was created.',true);
+  const action=status==='Draft'?'Save a draft order':'Create a confirmed order';
+  if(!confirm(`${action} for this customer?\n\nCustomer: ${customer.customer_name||'—'}\nPhone: ${customer.phone||'Not provided'}\n\nClick OK to proceed or Cancel to return to the order.`))return;
+  // Recheck inventory after confirmation and before the database write.
+  if(status==='Confirmed'&&!await runOrderAvailability(false,null,true))return;
+  const {data:o,error}=await db.from('orders').insert(payload).select('order_id,order_number').single();
+  if(error)return toast(error.message,true);
+  const lines=rows.map(r=>({order_id:o.order_id,item_id:+r.itemId,quantity:+r.qty,unit_price:+r.unitPrice}));
+  const {error:le}=await db.from('order_items').insert(lines);
+  if(le){
+   const {error:rollback}=await db.from('orders').delete().eq('order_id',o.order_id);
+   return toast(rollback?`Order ${o.order_number} was created but its items could not be saved. Check it before retrying.`:le.message,true);
+  }
+  saved=true;
+  toast(`${o.order_number} saved as ${status}.`);
+  resetOrderForm();
+  await Promise.all([loadDashboard(),loadReceivables(),loadCustomers()]);
+ }catch(e){
+  toast(saved?'Order saved, but the dashboard could not refresh.':(e.message||'Could not save the order. Check existing orders before retrying.'),true);
+ }finally{
+  form.inert=false;
+  state.savingNewOrder=false;
+  orderButtonsDisabled();
+  if(saved)go('dashboard');
+ }
+}
 $('#saveDraft').onclick=()=>saveNewOrder('Draft');$('#confirmOrder').onclick=()=>saveNewOrder('Confirmed');
-function resetOrderForm(){state.newOrderLines=[];$('#orderItems tbody').innerHTML='';$('#orderAddress').value='';$('#orderCity').value='';$('#setup').value=0;$('#deliveryFee').value=0;$('#discount').value=0;$('#orderNotes').value='';setDefaults();invalidateAvailability(false);prepareNewOrder()}
+function resetOrderForm(){state.newOrderLines=[];$('#orderItems tbody').innerHTML='';$('#orderAddress').value='';$('#orderCity').value='';$('#setup').value=0;$('#deliveryFee').value=0;$('#discount').value=0;$('#orderNotes').value='';setDefaults();fillCustomerSelect('');invalidateAvailability(false);calcNewOrder()}
 
 async function loadReceivables(){const {data,error}=await db.from('vw_receivables').select('*').order('event_date_time',{ascending:true});if(error)return toast(error.message,true);state.receivables=(data||[]).sort((a,b)=>new Date(a.event_date_time||0)-new Date(b.event_date_time||0));renderReceivables()}
 function renderReceivables(){const q=$('#receivableSearch').value.toLowerCase();const r=state.receivables.filter(x=>`${x.customer_name} ${x.phone} ${x.email} ${x.city}`.toLowerCase().includes(q));$('#receivableTable tbody').innerHTML=r.length?r.map(x=>`<tr><td>${fmt(x.event_date_time)}</td><td>${fmt(x.pickup_request_date_time)}</td><td><button class="text-btn order-open" data-id="${x.order_id}">${esc(x.order_number)}</button></td><td>${esc(x.customer_name)}</td><td>${esc(x.phone)}</td><td>${money(x.order_total)}</td><td>${money(x.amount_paid)}</td><td><strong class="danger">${money(x.amount_pending)}</strong></td><td><button class="secondary row-payment" data-id="${x.order_id}" data-customer="${x.customer_id}">Add Payment</button></td></tr>`).join(''):`<tr><td colspan="9" class="empty-state">No outstanding receivables.</td></tr>`;applyLabels()}
@@ -215,7 +362,7 @@ document.addEventListener('input',e=>{const tr=e.target.closest('tr[data-row-id]
 document.addEventListener('click',async e=>{
  const lr=e.target.closest('.line-remove');if(lr){e.preventDefault();e.stopPropagation();const tr=lr.closest('tr');if(tr)return removeOrderLine(!!tr.closest('#editItems'),tr.dataset.rowId);}
  const ce=e.target.closest('.customer-edit');if(ce)return customerEditor(state.customers.find(c=>String(c.customer_id)===ce.dataset.id));
- const cn=e.target.closest('.customer-new-order');if(cn){go('neworder');return prepareNewOrder(cn.dataset.id)}
+ const cn=e.target.closest('.customer-new-order');if(cn)return go('neworder',cn.dataset.id);
  const co=e.target.closest('.customer-orders');if(co){const {data,error}=await db.from('vw_order_financials').select('*').eq('customer_id',co.dataset.id).order('event_date_time',{ascending:false});if(error)return toast(error.message,true);showModal('Customer Orders',data.length?`<div class="table-wrap"><table class="customer-orders-table"><thead><tr><th>Event</th><th>Order</th><th>Total</th><th>Balance</th><th>Status</th><th>Action</th></tr></thead><tbody>${data.map(o=>`<tr><td>${fmt(o.event_date_time)}</td><td><button class="text-btn order-open" data-id="${o.order_id}">${esc(o.order_number)}</button></td><td>${money(o.total_amount)}</td><td>${money(o.amount_pending)}</td><td>${esc(o.pickup_status==='Picked Up'?'Picked Up':o.order_status)}</td><td>${o.pickup_status==='Picked Up'?'<span class="locked-note">View only</span>':`<button class="text-btn order-edit-full" data-id="${o.order_id}">Edit</button>`}</td></tr>`).join('')}</tbody></table></div>`:'<p>No orders.</p>',true);applyLabels(mc);return}
  const cp=e.target.closest('.customer-payments');if(cp)return paymentManager(cp.dataset.id);
  const ie=e.target.closest('.item-edit');if(ie)return itemEditor(state.items.find(i=>String(i.item_id)===ie.dataset.id));
